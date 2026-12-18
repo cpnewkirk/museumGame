@@ -19,7 +19,7 @@ export async function loadDaily(onPart, { force = false } = {}) {
   let day = null;
 
   try {
-    const response = await fetch(`${import.meta.env.BASE_URL}/puzzles/${key}.json`, { cache: force ? "reload" : "default" });
+    const response = await fetch(`${import.meta.env.BASE_URL}puzzles/${key}.json`, { cache: force ? "reload" : "default" });
     if (!response.ok) throw new Error(`Puzzle file returned ${response.status}`);
     day = await response.json();
   } catch (error) {
