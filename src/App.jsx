@@ -188,7 +188,10 @@ function Home({ onPlay, results, art, loading, failed, onRetry, stats }) {
 
     <footer className="footer">
       <div><span className="footer-note">Made for museum people.</span><small>Images and records from The Metropolitan Museum of Art Open Access program.</small></div>
-      <a className="lab-link" href="https://www.livingarchivelabs.com/" target="_blank" rel="noreferrer" aria-label="Living Archive Labs website"><img src="/living-archive-labs-logo.png" alt="Living Archive Labs" /></a>
+      <a className="lab-link" href="https://www.livingarchivelabs.com/" target="_blank" rel="noreferrer" aria-label="Living Archive Labs website"><img
+        src={`${import.meta.env.BASE_URL}living-archive-labs-logo.png`}
+        alt="Living Archive Labs"
+      /></a>
     </footer>
   </main>;
 }
