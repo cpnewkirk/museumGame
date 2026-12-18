@@ -237,6 +237,7 @@ async function buildHero(key) {
   return pick(items, `${key}:hero`);
 }
 
+
 export const PART_DEFS = [
   ["hero", buildHero, v => !!v?.image],
   ["sequence", buildSequence, v => Array.isArray(v) && v.length === 4 && v.every(o => !!o?.id && !!o?.image && Number.isFinite(o.year))],
@@ -246,20 +247,135 @@ export const PART_DEFS = [
   ["label", buildLabel, v => !!v?.target?.id && !!v?.field && !!v?.correct && Array.isArray(v.options) && v.options.length === 4]
 ];
 
-export async function buildDay(key) {
-  const parts = {};
-  for (const [name, load, complete] of PART_DEFS) {
-    const value = await load(key);
-    if (complete(value)) parts[name] = value;
+// Build one individual game instead of rebuilding the entire day.
+export async function buildPart(key, partName) {
+  const definition = PART_DEFS.find(([name]) => name === partName);
+
+  if (!definition) {
+    throw new Error(`Unknown puzzle part: ${partName}`);
   }
-  const reviewQueue = [];
-  for (const [partName, part] of Object.entries(parts)) {
-    const objects = partName === "sequence" ? part : partName === "oddity" ? part.items : partName === "mystery" ? [part.item] : partName === "focus" ? [part.target] : partName === "label" ? [part.target] : partName === "hero" ? [part] : [];
-    for (const object of objects.filter(Boolean)) {
-      const text = [object.title, object.medium, object.culture, object.classification, object.credit].filter(Boolean).join(" ").toLowerCase();
-      if (REVIEW_TERMS.some(term => text.includes(term))) reviewQueue.push({ part: partName, objectID: object.id, title: object.title, reason: "Cultural/contextual review term matched" });
-      if (partName === "mystery" && ["SHABTI", "SCARAB", "STELA"].includes(part.answer)) reviewQueue.push({ part: partName, objectID: object.id, title: object.title, reason: "Curated puzzle topic requires contextual review" });
+
+  const [, load, complete] = definition;
+
+  // Try the original date first, followed by alternate date-based
+  // selections to rotate through the existing curated queries.
+  const offsets = [0, 1, -1, 2, -2, 3, -3, 7, -7];
+
+  for (const offset of offsets) {
+    const attemptDate = new Date(`${key}T12:00:00Z`);
+    attemptDate.setUTCDate(attemptDate.getUTCDate() + offset);
+
+    const attemptKey = attemptDate.toISOString().slice(0, 10);
+
+    try {
+      console.log(
+        offset === 0
+          ? `    Trying original ${partName} selection...`
+          : `    Trying alternate ${partName} selection (${attemptKey})...`
+      );
+
+      const value = await load(attemptKey);
+
+      if (complete(value)) {
+        if (offset !== 0) {
+          console.log(
+            `    SUCCESS: ${partName} recovered using alternate selection ${attemptKey}`
+          );
+        }
+
+        return value;
+      }
+    } catch (error) {
+      // Do not continue hammering the Met API if access is blocked.
+      if (
+        error.message?.includes("MET_API_BLOCKED") ||
+        error.message?.includes("403")
+      ) {
+        throw error;
+      }
+
+      console.error(
+        `    ${partName} attempt ${attemptKey} failed: ${error.message}`
+      );
     }
   }
-  return { date: key, generatedAt: new Date().toISOString(), source: "The Metropolitan Museum of Art Open Access API", parts, reviewQueue };
+
+  console.log(
+    `    All selection strategies exhausted for ${partName}.`
+  );
+
+  return null;
+}
+
+
+// Generate contextual review flags for an individual game.
+export function reviewFlagsForPart(partName, part) {
+  const objects =
+    partName === "sequence" ? part :
+      partName === "oddity" ? part.items :
+        partName === "mystery" ? [part.item] :
+          partName === "focus" ? [part.target] :
+            partName === "label" ? [part.target] :
+              partName === "hero" ? [part] : [];
+
+  const flags = [];
+
+  for (const object of objects.filter(Boolean)) {
+    const text = [
+      object.title,
+      object.medium,
+      object.culture,
+      object.classification,
+      object.credit
+    ].filter(Boolean).join(" ").toLowerCase();
+
+    if (REVIEW_TERMS.some(term => text.includes(term))) {
+      flags.push({
+        part: partName,
+        objectID: object.id,
+        title: object.title,
+        reason: "Cultural/contextual review term matched"
+      });
+    }
+
+    if (
+      partName === "mystery" &&
+      ["SHABTI", "SCARAB", "STELA"].includes(part.answer)
+    ) {
+      flags.push({
+        part: partName,
+        objectID: object.id,
+        title: object.title,
+        reason: "Curated puzzle topic requires contextual review"
+      });
+    }
+  }
+
+  return flags;
+}
+
+export async function buildDay(key) {
+  const parts = {};
+
+  for (const [name, load, complete] of PART_DEFS) {
+    const value = await load(key);
+
+    if (complete(value)) {
+      parts[name] = value;
+    }
+  }
+
+  const reviewQueue = [];
+
+  for (const [partName, part] of Object.entries(parts)) {
+    reviewQueue.push(...reviewFlagsForPart(partName, part));
+  }
+
+  return {
+    date: key,
+    generatedAt: new Date().toISOString(),
+    source: "The Metropolitan Museum of Art Open Access API",
+    parts,
+    reviewQueue
+  };
 }
