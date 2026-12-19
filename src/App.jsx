@@ -518,7 +518,7 @@ export default function App() {
 
   const share = async () => {
     const tiles = games.map(g => { const r = results[g.id]; return !r ? "⬛" : r.score >= 80 ? "🟩" : r.score >= 50 ? "🟨" : "🟧"; }).join("");
-    const shareText = `The Daily Collection · ${today}\n${tiles}  ${total}/${games.length * 100}${streakNow > 1 ? `  🔥${streakNow}` : ""}\n${window.location.origin}`;
+    const shareText = `The Daily Collection · ${today}\n${tiles}  ${total}/${games.length * 100}${streakNow > 1 ? `  🔥${streakNow}` : ""}\n${window.location.origin}/museumGame`;
     try {
       const canvas = document.createElement("canvas"); canvas.width = 1200; canvas.height = 630;
       const ctx = canvas.getContext("2d");
